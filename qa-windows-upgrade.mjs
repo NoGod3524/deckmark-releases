@@ -52,15 +52,27 @@ function fileVersion(exe) {
     { env: { ...process.env, DECKMARK_QA_BINARY: exe }, encoding: 'utf8', windowsHide: true, timeout: 12_000 }).trim()
 }
 function launch(exe) {
-  const app = spawn(exe, [], { cwd: dirname(exe), stdio: 'ignore', windowsHide: true, env: {
+  const app = spawn(exe, [], { cwd: dirname(exe), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: {
     ...process.env, EZNOTES_UPDATE_URL: feed, EZNOTES_NO_UPDATE_CHECK: '1', EZNOTES_NO_KEYRING: '1',
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port,
+    WEBVIEW2_USER_DATA_FOLDER: join(process.env.RUNNER_TEMP, 'deckmark-upgrade-webview'),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --disable-gpu',
   } })
-  app.on('error', () => {})
+  app.on('error', error => console.log('Deckmark launch: ' + sanitize(error.message)))
+  app.on('exit', code => console.log('Deckmark process exit: ' + code))
+  for (const output of [app.stdout, app.stderr]) output.on('data', data => console.log(sanitize(data)))
   return app
 }
+function diagnostics() {
+  const command = "$ErrorActionPreference='SilentlyContinue'; \"Runner session: $((Get-Process -Id $PID).SessionId)\"; Get-Process eznotes,Deckmark,msedgewebview2 | Select-Object ProcessName,Id,SessionId,Path | Format-Table -AutoSize; Get-ChildItem -LiteralPath 'C:/Program Files (x86)/Microsoft/EdgeWebView/Application' -Directory | Select-Object -ExpandProperty Name"
+  try { console.log(execFileSync('pwsh', ['-NoProfile', '-Command', command], { encoding: 'utf8', windowsHide: true })) } catch {}
+}
 async function page(expr) {
-  const response = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(3000) })
+  let response
+  for (const host of ['127.0.0.1', '[::1]']) {
+    response = await fetch('http://' + host + ':' + port + '/json/list', { signal: AbortSignal.timeout(1500) }).catch(() => null)
+    if (response?.ok) break
+  }
+  if (!response?.ok) throw Error('WebView debugging port closed')
   const target = (await response.json()).find(entry => entry.type === 'page')
   if (!target) throw Error('WebView page is not ready')
   const socket = new WebSocket(target.webSocketDebuggerUrl)
@@ -98,8 +110,7 @@ async function until(label, read, accept, seconds = 60) {
   throw Error(label + ': ' + sanitize(last))
 }
 async function ready(version) {
-  await until('Deckmark UI did not start', () => page("!!document.querySelector('.library')"), value => value === true)
-  assert.equal(await invoke('plugin:app|version'), version)
+  await until('Deckmark UI did not start', () => page("document.querySelector('.library') ? window.__TAURI_INTERNALS__.invoke('plugin:app|version') : null"), value => value === version)
   assert.equal(await invoke('plugin:app|identifier'), 'app.eznotes.desktop')
 }
 
@@ -142,6 +153,8 @@ try {
   install(oldPath, mode)
   const exe = installed()
   assert.match(fileVersion(exe), /^0\.22\.0(?:\.0)?$/)
+  console.log('PASS 0.22.0 installer laid down ' + exe)
+  diagnostics()
   const old = launch(exe)
   await ready('0.22.0')
   const pdf = fixturePdf()
@@ -169,8 +182,8 @@ try {
     assert.match(fileVersion(exe), /^0\.23\.0(?:\.0)?$/)
     console.log('PASS MSI upgraded the existing install in place')
   }
-  const alreadyRunning = await page("!!document.querySelector('.library')").catch(() => false)
-  if (!alreadyRunning) launch(exe)
+  const runningVersion = await invoke('plugin:app|version').catch(() => null)
+  if (runningVersion !== expected.version) launch(exe)
   await ready(expected.version)
   assert.equal(digest(readFileSync(join(root, 'lectures', id, 'deck.pdf'))), digest(pdf))
   const saved = await page('(async () => {' +
@@ -198,5 +211,6 @@ try {
   process.exit(0)
 } catch (error) {
   console.error(sanitize(error.message))
+  diagnostics()
   process.exit(1)
 }
