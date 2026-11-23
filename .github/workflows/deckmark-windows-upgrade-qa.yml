@@ -19,6 +19,14 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
+      - name: Enable loopback WebView inspection on the isolated runner
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Run only on a disposable GitHub-hosted VM' }
+          # Elevated apps ignore WEBVIEW2_* variables and use machine-scoped WebView2 policy.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          New-ItemProperty -Path $policy -Name 'eznotes.exe' -Value '--remote-debugging-port=9339 --remote-debugging-address=127.0.0.1' -PropertyType String -Force | Out-Null
       - name: Install Deckmark 0.22.0 and upgrade in place
         shell: pwsh
         env:
