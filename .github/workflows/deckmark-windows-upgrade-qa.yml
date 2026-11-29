@@ -1,7 +1,7 @@
 name: Deckmark Windows upgrade QA
 on:
   push:
-    branches: [qa/windows-upgrade-0.23.0]
+    branches: [qa/windows-upgrade-0.23.1]
 
 permissions:
   contents: read
@@ -27,9 +27,9 @@ jobs:
           $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Path $policy -Force | Out-Null
           New-ItemProperty -Path $policy -Name 'eznotes.exe' -Value '--remote-debugging-port=9339 --remote-debugging-address=127.0.0.1' -PropertyType String -Force | Out-Null
-      - name: Install Deckmark 0.22.0 and upgrade in place
+      - name: Install Deckmark 0.23.0 and upgrade in place
         shell: pwsh
         env:
-          DECKMARK_QA_WINDOWS_STAGED_FEED: ${{ secrets.DECKMARK_QA_WINDOWS_STAGED_FEED }}
-          DECKMARK_QA_WINDOWS_STAGED_MSI: ${{ secrets.DECKMARK_QA_WINDOWS_STAGED_MSI }}
+          DECKMARK_QA_0231_WINDOWS_STAGED_FEED: ${{ secrets.DECKMARK_QA_0231_WINDOWS_STAGED_FEED }}
+          DECKMARK_QA_0231_WINDOWS_STAGED_MSI: ${{ secrets.DECKMARK_QA_0231_WINDOWS_STAGED_MSI }}
         run: node qa-windows-upgrade.mjs '${{ matrix.installer }}'

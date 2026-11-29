@@ -9,11 +9,11 @@ assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
 assert.equal(process.platform, 'win32')
 const mode = process.argv[2]
 assert.ok(['nsis', 'msi'].includes(mode))
-const feed = process.env.DECKMARK_QA_WINDOWS_STAGED_FEED
-const msiUrl = process.env.DECKMARK_QA_WINDOWS_STAGED_MSI
+const feed = process.env.DECKMARK_QA_0231_WINDOWS_STAGED_FEED
+const msiUrl = process.env.DECKMARK_QA_0231_WINDOWS_STAGED_MSI
 assert.ok(feed && msiUrl, 'private staged URLs were supplied')
 const expected = JSON.parse(readFileSync(new URL('./expected-qa.json', import.meta.url), 'utf8'))
-const oldName = mode === 'nsis' ? 'Deckmark_0.22.0_x64-setup.exe' : 'Deckmark_0.22.0_x64_en-US.msi'
+const oldName = mode === 'nsis' ? 'Deckmark_0.23.0_x64-setup.exe' : 'Deckmark_0.23.0_x64_en-US.msi'
 const root = join(process.env.APPDATA, 'app.eznotes.desktop')
 const port = 9339
 const digest = data => createHash('sha256').update(data).digest('hex')
@@ -148,18 +148,18 @@ async function seed(pdf) {
 
 try {
   assert.equal(existsSync(root), false, 'fresh runner starts with an empty normal Deckmark profile')
-  const oldPath = await downloadInstaller('https://github.com/NoGod3524/deckmark-releases/releases/download/v0.22.0/' + oldName, oldName,
-    mode === 'nsis' ? 'd9ccf0ee10fe3eaae079e9282cc9d8852165d543b9217888d26995121c5e2c45' : '44ed46f35f1c9cde9cfd12a1b71769604c8c8cfea33f8d1b63cfc1bc29b73bbd')
+  const oldPath = await downloadInstaller('https://github.com/NoGod3524/deckmark-releases/releases/download/v0.23.0/' + oldName, oldName,
+    mode === 'nsis' ? '777e66f281f7e7e0422dc647e03cba49fbaac1108d8c73addd1d35b4457933b9' : 'dc3993e5a63d5f5674048131127b755887546177d31235db28230eec75ab7233')
   install(oldPath, mode)
   const exe = installed()
-  assert.match(fileVersion(exe), /^0\.22\.0(?:\.0)?$/)
-  console.log('PASS 0.22.0 installer laid down ' + exe)
+  assert.match(fileVersion(exe), /^0\.23\.0(?:\.0)?$/)
+  console.log('PASS 0.23.0 installer laid down ' + exe)
   diagnostics()
   const old = launch(exe)
-  await ready('0.22.0')
+  await ready('0.23.0')
   const pdf = fixturePdf()
   const id = await seed(pdf)
-  console.log('PASS public 0.22.0 installer and fixture in the normal Deckmark profile')
+  console.log('PASS public 0.23.0 installer and fixture in the normal Deckmark profile')
   if (mode === 'nsis') {
     const manifest = JSON.parse(await download(feed))
     assert.equal(manifest.version, expected.version)
@@ -168,18 +168,18 @@ try {
     const available = await invoke('check_update', '{automatic:false}')
     assert.equal(available?.version, expected.version)
     await page("window.__TAURI_INTERNALS__.invoke('install_update').catch(err=>window.qaUpgradeError=String(err)); true")
-    await until('signed in-app installer did not replace 0.22.0', async () => {
+    await until('signed in-app installer did not replace 0.23.0', async () => {
       const updateError = await page('window.qaUpgradeError').catch(() => null)
       if (updateError) return sanitize(updateError)
       return fileVersion(exe)
-    }, value => /^0\.23\.0(?:\.0)?$/.test(value), 100)
-    console.log('PASS 0.22.0 accepted the signature and replaced the installed exe through the updater')
+    }, value => /^0\.23\.1(?:\.0)?$/.test(value), 100)
+    console.log('PASS 0.23.0 accepted the signature and replaced the installed exe through the updater')
   } else {
-    const candidate = await downloadInstaller(msiUrl, 'Deckmark_0.23.0_x64_en-US.msi', expected.msi)
+    const candidate = await downloadInstaller(msiUrl, 'Deckmark_0.23.1_x64_en-US.msi', expected.msi)
     old.kill()
     await until('old app stopped', () => old.exitCode !== null || old.signalCode !== null, Boolean, 15)
     install(candidate, 'msi')
-    assert.match(fileVersion(exe), /^0\.23\.0(?:\.0)?$/)
+    assert.match(fileVersion(exe), /^0\.23\.1(?:\.0)?$/)
     console.log('PASS MSI upgraded the existing install in place')
   }
   const runningVersion = await invoke('plugin:app|version').catch(() => null)
@@ -206,7 +206,7 @@ try {
   assert.match(saved.text, /Deckmark release QA/)
   assert.equal(saved.pixelBytes, 8 + 320 * 200 * 4)
   assert.equal(saved.configured, true, 'public stable client includes account service configuration')
-  console.log('PASS 0.23.0 reopened the same library and preserved PDF bytes, notes, ink, and page history')
+  console.log('PASS 0.23.1 reopened the same library and preserved PDF bytes, notes, ink, and page history')
   console.log('PASS EXReader text/raster and stable account configuration')
   process.exit(0)
 } catch (error) {
