@@ -1,0 +1,56 @@
+name: Publish verified Windows installers for Deckmark 0.24.0
+on:
+  push:
+    branches: ['publish/windows-v0.24.0']
+    paths: ['.github/workflows/windows-v0.24.0.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'NoGod3524/deckmark-releases'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the four signed release files from Deckmark Pages
+        run: |
+          set -euo pipefail
+          cat > checksums <<'EOF'
+          15aa663ac63002f47e35afc9f8584a64a3dd5c513f96b8a6f856fdf6208dee4a  Deckmark_0.24.0_x64-setup.exe
+          a74342d576f2f54f415ac7462c32114af532ba06fad53082ced4bb5b00db35df  Deckmark_0.24.0_x64-setup.exe.sig
+          a57ae27398bd1573da6fc0354b060947c1bdd90e68ea573308c98e3234cb9cde  Deckmark_0.24.0_x64_en-US.msi
+          ebabdbf8a6cd6b3a90b93562335d712fdfc07564de994657a3ac0878be169f86  latest.json
+          EOF
+          while read -r sha file; do
+            curl --proto '=https' --fail --silent --show-error --retry 3 -o "$file" "https://50c9d7d6.deckmark-eec.pages.dev/$file"
+          done < checksums
+          sha256sum --check checksums
+          jq -e '.version=="0.24.0"' latest.json
+      - name: Publish only the existing 0.24.0 draft with matching digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: NoGod3524/deckmark-releases
+        run: |
+          set -euo pipefail
+          release=repos/NoGod3524/deckmark-releases/releases/498959657
+          gh api "$release" > draft.json
+          jq -e '.draft and (.prerelease|not) and .tag_name=="v0.24.0" and .name=="Deckmark 0.24.0"' draft.json
+          test "$(gh api repos/NoGod3524/deckmark-releases/releases/latest --jq .tag_name)" = v0.23.3
+          while read -r sha file; do
+            if ! jq -e --arg file "$file" '.assets|any(.name==$file)' draft.json >/dev/null; then
+              gh release upload v0.24.0 "$file"
+            fi
+          done < checksums
+          gh api "$release" > uploaded.json
+          jq -e '.draft and .tag_name=="v0.24.0" and (.assets|length==4)' uploaded.json
+          while read -r sha file; do
+            jq -e --arg file "$file" --arg sha "sha256:$sha" '.assets|any(.name==$file and .digest==$sha and .state=="uploaded")' uploaded.json
+          done < checksums
+          gh api --method PATCH "$release" -F draft=false -f make_latest=true --jq .html_url
+      - name: Check public downloads without credentials
+        run: |
+          set -euo pipefail
+          while read -r sha file; do
+            curl --proto '=https' -fsSL --retry 5 --retry-all-errors -o "$file" "https://github.com/NoGod3524/deckmark-releases/releases/latest/download/$file"
+          done < checksums
+          sha256sum --check checksums
